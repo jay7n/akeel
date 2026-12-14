@@ -1,0 +1,7 @@
+media/
+.DS_Store
+node_modules/
+*.log
+data/
+.env
+.env.local

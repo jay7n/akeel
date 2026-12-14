@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Classroom · Admin</title>
+<link rel="stylesheet" href="/admin.css"/>
+</head>
+<body>
+  <div id="login" class="login">
+    <form id="loginForm">
+      <div class="eyebrow">Classroom</div>
+      <h1>Admin</h1>
+      <input id="password" type="password" placeholder="Password" autocomplete="current-password" required/>
+      <button type="submit">Sign in</button>
+      <div id="loginError" class="err"></div>
+    </form>
+  </div>
+
+  <div id="app" hidden>
+    <header>
+      <div class="brand">Classroom <span>admin</span></div>
+      <button id="logout" class="ghost">Log out</button>
+    </header>
+    <main>
+      <div id="status" class="status"></div>
+      <section id="scenes"></section>
+      <form id="addScene" class="card add">
+        <div class="add-title">Add a scene</div>
+        <div class="row">
+          <input id="newLabel" placeholder="Label (e.g. Focus)" required/>
+          <input id="newId" placeholder="id (optional, e.g. focus)"/>
+          <input id="newNote" placeholder="Note (optional)"/>
+          <button type="submit">Add scene</button>
+        </div>
+      </form>
+    </main>
+  </div>
+
+  <script src="/admin.js"></script>
+</body>
+</html>

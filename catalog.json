@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "title": "Classroom",
+  "moods": [
+    {
+      "id": "warmup",
+      "label": "Warm-up",
+      "note": "Opening the class",
+      "video": "/art/warmup-loop.mp4",
+      "segments": [],
+      "image": "/art/warmup.jpg"
+    },
+    {
+      "id": "focus",
+      "label": "Focus",
+      "note": "Quiet work",
+      "video": null,
+      "segments": []
+    },
+    {
+      "id": "discussion",
+      "label": "Discussion",
+      "note": "Group work",
+      "video": null,
+      "segments": []
+    }
+  ]
+}

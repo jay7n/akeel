@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+<meta name="theme-color" content="#12100E"/>
+<title>Classroom</title>
+<link rel="manifest" href="/manifest.webmanifest"/>
+<link rel="stylesheet" href="/style.css"/>
+</head>
+<body>
+  <div class="scene" aria-hidden="true">
+    <video id="bgv" playsinline muted loop preload="none"></video>
+    <div class="scrim"></div>
+    <div class="grain"></div>
+  </div>
+
+  <main class="stage">
+    <div class="eyebrow">Classroom</div>
+    <h1 class="mood" id="moodName">Warm-up</h1>
+    <button class="play" id="playBtn" aria-label="Play" disabled>
+      <span id="glyph">&#9654;</span>
+    </button>
+    <canvas class="wave" id="wave" aria-label="Audio waveform"></canvas>
+    <div class="track" id="track">Loading&hellip;</div>
+  </main>
+
+  <nav class="moods" id="moods" aria-label="Moods"></nav>
+
+  <div class="foot">
+    <input class="vol" id="vol" type="range" min="0" max="100" value="60" aria-label="Volume"/>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
