@@ -84,58 +84,203 @@
   function renderDecks() {
     const root = $('#deckList');
     if (!root) return;
-    root.innerHTML = decks.length
-      ? decks.map((d) => `
-        <div class="deck-row" data-deck="${d.id}">
-          <input class="deck-title" value="${esc(d.title)}" data-role="deck-title" aria-label="Presentation title"/>
-          <a href="/present.html?deck=${d.id}" target="_blank" rel="noopener">Open</a>
-          <button class="kill" data-role="delete-deck" title="Remove presentation">remove</button>
-        </div>`).join('')
-      : '<div class="deck-empty">No presentations yet — upload a .pptx above.</div>';
+    root.innerHTML = '';
+    if (!decks.length) {
+      root.innerHTML = '<div class="deck-empty">No presentations yet — add one above.</div>';
+      return;
+    }
+    decks.forEach((d) => root.appendChild(renderDeck(d)));
+  }
 
-    root.querySelectorAll('.deck-row').forEach((row) => {
-      const id = row.dataset.deck;
-      const input = row.querySelector('[data-role="deck-title"]');
-      input.addEventListener('change', async () => {
+  function renderDeck(d) {
+    const origin = location.origin;
+    const path = d.slug ? `/p/${d.slug}` : '/present.html';
+    const full = origin + path;
+    const card = document.createElement('div');
+    card.className = 'deck';
+    card.dataset.deck = d.id;
+    card.innerHTML = `
+      <div class="deck-head">
+        <input class="deck-title" value="${esc(d.title)}" data-role="deck-title" aria-label="Presentation name"/>
+        <button class="kill" data-role="delete-deck" title="Remove presentation">remove</button>
+      </div>
+      <div class="deck-url-row">
+        <input class="deck-slug" value="${esc(d.slug)}" data-role="deck-slug" aria-label="Path"/>
+        <a href="${esc(path)}" target="_blank" rel="noopener">${esc(full)}</a>
+        <button class="copy" data-role="copy-url" type="button">copy url</button>
+      </div>
+      <div class="section-label">Presentation file</div>
+      <div class="deck-pptx">
+        <span class="pptx-name">${d.url ? 'PPT uploaded' : 'No PPT yet'}</span>
+        <label class="file-btn">${d.url ? 'Replace PPT' : 'Upload PPT'}
+          <input type="file" accept=".pptx,.ppt" data-role="pptx"/>
+        </label>
+        ${d.url ? '<button class="ghost" data-role="remove-pptx" type="button">Remove</button>' : ''}
+      </div>
+      <div class="section-label">Playlist (${d.tracks.length})</div>
+      <ul class="tracks">
+        ${d.tracks.map((t) => `
+          <li class="track" data-track="${t.id}">
+            <input value="${esc(t.title || '')}" data-role="title" aria-label="Track title"/>
+            <span class="dur">${fmt(t.seconds)}</span>
+            <button class="kill" data-role="delete-track" title="Remove track">remove</button>
+          </li>`).join('')}
+      </ul>
+      <label class="file-btn">Add tracks
+        <input type="file" accept="audio/*" multiple data-role="tracks"/>
+      </label>
+    `;
+
+    const titleInput = $('[data-role="deck-title"]', card);
+    titleInput.addEventListener('change', async () => {
+      try {
+        await api(`/api/admin/decks/${d.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title: titleInput.value }),
+        });
+        setStatus('Saved');
+      } catch (err) {
+        setStatus('Save failed: ' + err.message, 6000);
+      }
+    });
+
+    const slugInput = $('[data-role="deck-slug"]', card);
+    slugInput.addEventListener('change', async () => {
+      try {
+        await api(`/api/admin/decks/${d.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ slug: slugInput.value }),
+        });
+        setStatus('Path saved');
+        await load();
+      } catch (err) {
+        setStatus('Save failed: ' + err.message, 6000);
+      }
+    });
+
+    $('[data-role="copy-url"]', card).addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(full);
+        setStatus('URL copied');
+      } catch {
+        setStatus('Copy failed — select the URL manually', 5000);
+      }
+    });
+
+    const delBtn = $('[data-role="delete-deck"]', card);
+    let armed = false;
+    const disarm = () => { armed = false; delBtn.textContent = 'remove'; };
+    delBtn.addEventListener('click', async () => {
+      if (!armed) {
+        armed = true;
+        delBtn.textContent = 'Sure?';
+        setStatus(`Click again to delete "${d.title}"`, 4000);
+        setTimeout(() => { if (armed) disarm(); }, 4000);
+        return;
+      }
+      disarm();
+      try {
+        await api(`/api/admin/decks/${d.id}`, { method: 'DELETE' });
+        setStatus('Presentation removed');
+        await load();
+      } catch (err) {
+        setStatus('Remove failed: ' + err.message, 6000);
+      }
+    });
+
+    $('[data-role="pptx"]', card).addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const fd = new FormData();
+      fd.append('file', file);
+      setStatus('Uploading ' + file.name + ' — this can take a moment', 60000);
+      try {
+        await api(`/api/admin/decks/${d.id}/pptx`, { method: 'POST', body: fd });
+        setStatus('PPT uploaded');
+        await load();
+      } catch (err) {
+        setStatus('Upload failed: ' + err.message, 8000);
+      }
+    });
+
+    const removePptx = $('[data-role="remove-pptx"]', card);
+    if (removePptx) removePptx.addEventListener('click', async () => {
+      try {
+        await api(`/api/admin/decks/${d.id}/pptx`, { method: 'DELETE' });
+        setStatus('PPT removed');
+        await load();
+      } catch (err) {
+        setStatus('Remove failed: ' + err.message, 6000);
+      }
+    });
+
+    $('[data-role="tracks"]', card).addEventListener('change', async (e) => {
+      const files = [...e.target.files];
+      if (!files.length) return;
+      setStatus('Uploading ' + files.length + ' track(s)…', 60000);
+      const durations = [];
+      for (const f of files) durations.push(await measureDuration(f));
+      const fd = new FormData();
+      files.forEach((f) => fd.append('files', f));
+      fd.append('durations', JSON.stringify(durations));
+      try {
+        await api(`/api/admin/decks/${d.id}/tracks`, { method: 'POST', body: fd });
+        setStatus('Tracks added');
+        await load();
+      } catch (err) {
+        setStatus('Upload failed: ' + err.message, 8000);
+      }
+    });
+
+    card.querySelectorAll('.track').forEach((li) => {
+      const id = li.dataset.track;
+      $('[data-role="title"]', li).addEventListener('change', async (e) => {
         try {
-          await api(`/api/admin/decks/${id}`, {
+          await api(`/api/admin/deck-tracks/${id}`, {
             method: 'PATCH',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ title: input.value }),
+            body: JSON.stringify({ title: e.target.value }),
           });
           setStatus('Saved');
         } catch (err) {
           setStatus('Save failed: ' + err.message, 6000);
         }
       });
-      row.querySelector('[data-role="delete-deck"]').addEventListener('click', async () => {
+      $('[data-role="delete-track"]', li).addEventListener('click', async () => {
         try {
-          await api(`/api/admin/decks/${id}`, { method: 'DELETE' });
-          setStatus('Presentation removed');
+          await api(`/api/admin/deck-tracks/${id}`, { method: 'DELETE' });
+          setStatus('Track removed');
           await load();
         } catch (err) {
           setStatus('Remove failed: ' + err.message, 6000);
         }
       });
     });
+
+    return card;
   }
 
-  const deckFile = $('#deckFile');
-  const uploadDeck = $('#uploadDeck');
-  if (uploadDeck) {
-    uploadDeck.addEventListener('click', async () => {
-      const file = deckFile.files[0];
-      if (!file) return setStatus('Choose a .pptx file first');
-      const fd = new FormData();
-      fd.append('file', file);
-      setStatus('Uploading ' + file.name + ' — this can take a moment', 60000);
+  const addDeckForm = $('#addDeck');
+  if (addDeckForm) {
+    addDeckForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
       try {
-        await api('/api/admin/decks', { method: 'POST', body: fd });
-        deckFile.value = '';
-        setStatus('Presentation uploaded');
+        await api('/api/admin/decks', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: $('#newDeckTitle').value,
+            slug: $('#newDeckSlug').value,
+          }),
+        });
+        $('#newDeckTitle').value = '';
+        $('#newDeckSlug').value = '';
+        setStatus('Presentation added');
         await load();
       } catch (err) {
-        setStatus('Upload failed: ' + err.message, 8000);
+        setStatus('Add failed: ' + err.message, 6000);
       }
     });
   }

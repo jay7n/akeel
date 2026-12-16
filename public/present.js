@@ -2,14 +2,14 @@
   'use strict';
   const $ = (s, el = document) => el.querySelector(s);
 
-  /* ---------- persisted widget geometry ---------- */
-  const LS = 'akeel.present.v1';
+  /* ---------- persisted widget geometry / visibility ---------- */
+  const LS = 'akeel.present.v2';
   const prefs = (() => { try { return JSON.parse(localStorage.getItem(LS) || '{}') || {}; } catch { return {}; } })();
   const savePrefs = () => { try { localStorage.setItem(LS, JSON.stringify(prefs)); } catch {} };
 
   const toolsEl = $('#tools');
   const timerEl = $('#timer');
-  const musicEl = $('#music');
+  const musicEl = $('#musicbar');
 
   function applyGeom(el, key) {
     const g = prefs[key];
@@ -58,8 +58,8 @@
       const oy = e.clientY;
       h.setPointerCapture(e.pointerId);
       const move = (ev) => {
-        el.style.width = Math.max(190, r.width + ev.clientX - ox) + 'px';
-        el.style.height = Math.max(110, r.height + ev.clientY - oy) + 'px';
+        el.style.width = Math.max(220, r.width + ev.clientX - ox) + 'px';
+        el.style.height = Math.max(140, r.height + ev.clientY - oy) + 'px';
       };
       const up = () => {
         h.removeEventListener('pointermove', move);
@@ -71,15 +71,16 @@
     });
   }
   applyGeom(timerEl, 'timer');
-  applyGeom(musicEl, 'music');
   enableDrag(timerEl, 'timer');
-  enableDrag(musicEl, 'music');
   enableResize(timerEl, 'timer');
-  enableResize(musicEl, 'music');
 
   function setToolVisible(name, on) {
     const el = name === 'timer' ? timerEl : musicEl;
-    el.hidden = !on;
+    if (name === 'music') {
+      el.classList.toggle('is-closed', !on);
+    } else {
+      el.hidden = !on;
+    }
     const btn = $(`[data-toggle="${name}"]`, toolsEl);
     if (btn) btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     prefs.visible = prefs.visible || {};
@@ -94,25 +95,27 @@
     btn.addEventListener('click', () => {
       const name = btn.dataset.toggle;
       const el = name === 'timer' ? timerEl : musicEl;
-      setToolVisible(name, el.hidden);
+      if (name === 'music') setToolVisible(name, el.classList.contains('is-closed'));
+      else setToolVisible(name, el.hidden);
     });
   });
   $('[data-role="timer-close"]', timerEl).addEventListener('click', () => setToolVisible('timer', false));
-  $('[data-role="music-close"]', musicEl).addEventListener('click', () => setToolVisible('music', false));
 
   /* ---------- timer ---------- */
+  const timerStyles = ['paper', 'glass', 'ring'];
   const timer = {
     total: Number(prefs.timerTotal) || 180,
     remaining: Number(prefs.timerTotal) || 180,
     endAt: 0,
     running: false,
-    style: prefs.timerStyle || 'digits',
+    style: timerStyles.includes(prefs.timerStyle) ? prefs.timerStyle : 'paper',
   };
   const ringEl = $('#ring');
-  const ringLen = 2 * Math.PI * 42;
+  const ringLen = 2 * Math.PI * 52;
   ringEl.style.strokeDasharray = String(ringLen);
   const timerToggle = $('[data-role="timer-toggle"]', timerEl);
   const timerPreset = $('[data-role="timer-preset"]', timerEl);
+  const timerCap = $('#timerCap');
 
   function fmtTime(sec) {
     sec = Math.max(0, Math.ceil(sec));
@@ -126,6 +129,7 @@
     $('#timerBar').style.width = (frac * 100).toFixed(1) + '%';
     timerEl.dataset.style = timer.style;
     timerToggle.textContent = timer.running ? 'Pause' : (timer.remaining > 0 && timer.remaining < timer.total ? 'Resume' : 'Start');
+    timerCap.textContent = timer.running ? 'time left' : (timer.remaining <= 0 ? 'time is up' : (timer.remaining < timer.total ? 'paused' : 'time left'));
   }
   function timerSetRunning(on) {
     if (on) {
@@ -144,9 +148,8 @@
     timer.remaining = timer.total;
     timerRender();
   });
-  const styles = ['digits', 'ring', 'bar'];
   $('[data-role="timer-style"]', timerEl).addEventListener('click', () => {
-    timer.style = styles[(styles.indexOf(timer.style) + 1) % styles.length];
+    timer.style = timerStyles[(timerStyles.indexOf(timer.style) + 1) % timerStyles.length];
     prefs.timerStyle = timer.style;
     savePrefs();
     timerRender();
@@ -163,9 +166,7 @@
   setInterval(() => {
     if (!timer.running) return;
     timer.remaining = Math.max(0, (timer.endAt - Date.now()) / 1000);
-    if (timer.remaining <= 0) {
-      timer.running = false;
-    }
+    if (timer.remaining <= 0) timer.running = false;
     timerRender();
   }, 200);
   timerRender();
@@ -173,8 +174,6 @@
   /* ---------- music ---------- */
   const FADE = 3.5;
   const music = {
-    moods: [],
-    moodId: null,
     queue: [],
     index: 0,
     nodes: [new Audio(), new Audio()],
@@ -184,58 +183,21 @@
     fading: false,
     vol: Number.isFinite(Number(prefs.volume)) ? Number(prefs.volume) : 0.6,
     muted: false,
-    actx: null,
-    analysers: [null, null],
-    spec: new Float32Array(24),
-    buf: null,
   };
   music.nodes.forEach((n) => { n.preload = 'auto'; });
   const playBtn = $('[data-role="play"]', musicEl);
-  const moodSel = $('[data-role="mood"]', musicEl);
+  const prevBtn = $('[data-role="prev"]', musicEl);
+  const nextBtn = $('[data-role="next"]', musicEl);
   const volInput = $('[data-role="volume"]', musicEl);
   const muteBtn = $('[data-role="mute"]', musicEl);
-  const titleEl = $('[data-role="music-title"]', musicEl);
-  const spectrum = $('#musicSpectrum');
-  const specCtx = spectrum ? spectrum.getContext('2d') : null;
+  const titleEl = $('#mbTitle');
+  const timeEl = $('#mbTime');
+  const fillEl = $('#mbFill');
+  const progressEl = $('#mbProgress');
 
   const effVol = () => (music.muted ? 0 : music.vol);
   const fmtTitle = (s) => String(s || 'Track').replace(/\.[a-z0-9]+$/i, '');
-
-  function sizeSpectrum() {
-    if (!spectrum) return;
-    const r = spectrum.getBoundingClientRect();
-    const dpr = window.devicePixelRatio || 1;
-    spectrum.width = Math.max(1, Math.floor(r.width * dpr));
-    spectrum.height = Math.max(1, Math.floor(r.height * dpr));
-  }
-
-  function drawSpectrum() {
-    if (!specCtx) return;
-    const an = music.analysers[music.active];
-    if (!an) return;
-    if (!music.buf || music.buf.length !== an.frequencyBinCount) music.buf = new Uint8Array(an.frequencyBinCount);
-    an.getByteFrequencyData(music.buf);
-    const W = spectrum.width;
-    const H = spectrum.height;
-    specCtx.clearRect(0, 0, W, H);
-    const N = music.spec.length;
-    const gap = Math.max(2, Math.round(W / 160));
-    const bw = Math.max(2, (W - gap * (N - 1)) / N);
-    const usable = Math.max(8, Math.floor(music.buf.length * 0.62));
-    for (let i = 0; i < N; i++) {
-      const lo = Math.floor(Math.pow(i / N, 1.55) * usable);
-      const hi = Math.max(lo + 1, Math.floor(Math.pow((i + 1) / N, 1.55) * usable));
-      let m = 0;
-      for (let j = lo; j < hi && j < music.buf.length; j++) if (music.buf[j] > m) m = music.buf[j];
-      music.spec[i] = Math.max(Math.pow(m / 255, 0.9), music.spec[i] * 0.86);
-      const h = Math.max(2, music.spec[i] * H * 0.95);
-      specCtx.fillStyle = 'rgba(42,33,24,.5)';
-      specCtx.beginPath();
-      if (specCtx.roundRect) specCtx.roundRect(i * (bw + gap), H - h, bw, h, Math.min(bw / 2, 2));
-      else specCtx.rect(i * (bw + gap), H - h, bw, h);
-      specCtx.fill();
-    }
-  }
+  const activeEl = () => music.nodes[music.active];
 
   function ramp(el, from, to, dur, done) {
     const t0 = performance.now();
@@ -248,64 +210,39 @@
     requestAnimationFrame(step);
   }
 
-  function ensureAudioGraph() {
-    if (music.actx) return;
-    try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      music.actx = new AC();
-      music.nodes.forEach((el, i) => {
-        const src = music.actx.createMediaElementSource(el);
-        const an = music.actx.createAnalyser();
-        an.fftSize = 512;
-        an.smoothingTimeConstant = 0.78;
-        src.connect(an);
-        an.connect(music.actx.destination);
-        music.analysers[i] = an;
-      });
-    } catch (e) {
-      console.warn('audio graph failed', e);
-      music.actx = null;
-    }
-  }
-
-  function shuffled(list) {
-    const a = list.slice();
-    for (let i = a.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [a[i], a[j]] = [a[j], a[i]];
-    }
-    return a;
-  }
-
   function setInfo() {
     const seg = music.queue[music.index];
-    titleEl.textContent = seg ? fmtTitle(seg.title) : '—';
+    titleEl.textContent = seg ? fmtTitle(seg.title) : 'No music in this set';
+    updateTime();
   }
 
-  function startCurrent(fadeIn) {
+  function updateTime() {
+    const el = activeEl();
+    const dur = Number.isFinite(el.duration) ? el.duration : 0;
+    const cur = Math.max(0, el.currentTime || 0);
+    timeEl.textContent = `${fmtTime(cur)} / ${fmtTime(dur)}`;
+    fillEl.style.width = dur > 0 ? Math.min(100, (cur / dur) * 100) + '%' : '0%';
+  }
+
+  function startCurrent() {
     const seg = music.queue[music.index];
     if (!seg) return;
-    ensureAudioGraph();
-    if (music.actx && music.actx.state === 'suspended') music.actx.resume();
-    const el = music.nodes[music.active];
+    const el = activeEl();
     el.src = seg.file;
     el.volume = 0;
     el.play().catch(() => {});
-    ramp(el, 0, effVol(), fadeIn ? 1.2 : 1.2);
+    ramp(el, 0, effVol(), 1.2);
     music.started = true;
     music.playing = true;
+    setGlyph();
     setInfo();
-    playBtn.textContent = '\u23F8';
-    playBtn.setAttribute('aria-label', 'Pause');
   }
 
   function crossfadeTo(seg) {
     if (!seg || music.fading) return;
-    if (!music.started) { startCurrent(true); return; }
-    ensureAudioGraph();
-    if (music.actx && music.actx.state === 'suspended') music.actx.resume();
+    if (!music.started) { startCurrent(); return; }
     music.fading = true;
-    const out = music.nodes[music.active];
+    const out = activeEl();
     const inc = music.nodes[1 - music.active];
     inc.src = seg.file;
     inc.volume = 0;
@@ -317,30 +254,23 @@
       music.active = 1 - music.active;
       music.fading = false;
       music.playing = true;
-      setInfo();
+      setGlyph();
     });
+    setInfo();
   }
 
-  function moodById(id) {
-    return music.moods.find((m) => m.id === id) || music.moods[0] || null;
+  function setGlyph() {
+    playBtn.textContent = music.playing ? '\u23F8' : '\u25B6';
+    playBtn.setAttribute('aria-label', music.playing ? 'Pause' : 'Play');
   }
-  function loadMood(id) {
-    music.moodId = id;
-    const m = moodById(id);
-    music.queue = m ? shuffled(m.segments || []) : [];
-    music.index = 0;
-    setInfo();
-    prefs.mood = id;
-    savePrefs();
-  }
+
   function step(delta) {
     if (!music.queue.length) return;
     music.index = (music.index + delta + music.queue.length) % music.queue.length;
-    const seg = music.queue[music.index];
-    if (music.playing) crossfadeTo(seg);
+    if (music.playing) crossfadeTo(music.queue[music.index]);
     else {
-      const el = music.nodes[music.active];
-      el.src = seg.file;
+      const el = activeEl();
+      el.src = music.queue[music.index].file;
       setInfo();
     }
   }
@@ -348,61 +278,84 @@
   playBtn.addEventListener('click', () => {
     if (!music.queue.length) return;
     if (music.playing) {
-      music.nodes[music.active].pause();
+      activeEl().pause();
       music.playing = false;
-      playBtn.textContent = '\u25B6';
-      playBtn.setAttribute('aria-label', 'Play');
-      music.spec.fill(0);
+      setGlyph();
       return;
     }
-    ensureAudioGraph();
-    if (music.actx && music.actx.state === 'suspended') music.actx.resume();
-    const el = music.nodes[music.active];
+    const el = activeEl();
     if (el.getAttribute('src') && !el.ended && el.currentTime > 0) {
       el.play().catch(() => {});
       el.volume = effVol();
       music.playing = true;
-      playBtn.textContent = '\u23F8';
-      playBtn.setAttribute('aria-label', 'Pause');
-      setInfo();
+      setGlyph();
     } else {
-      startCurrent(true);
+      startCurrent();
     }
   });
-  $('[data-role="next"]', musicEl).addEventListener('click', () => step(1));
-  $('[data-role="prev"]', musicEl).addEventListener('click', () => step(-1));
+  prevBtn.addEventListener('click', () => step(-1));
+  nextBtn.addEventListener('click', () => step(1));
   volInput.value = String(music.vol);
   volInput.addEventListener('input', () => {
     music.vol = Number(volInput.value);
     prefs.volume = music.vol;
     savePrefs();
-    if (music.playing && !music.fading) music.nodes[music.active].volume = effVol();
+    if (music.playing && !music.fading) activeEl().volume = effVol();
   });
   muteBtn.addEventListener('click', () => {
     music.muted = !music.muted;
     muteBtn.textContent = music.muted ? '\uD83D\uDD07' : '\uD83D\uDD0A';
     muteBtn.setAttribute('aria-label', music.muted ? 'Unmute' : 'Mute');
-    if (music.playing && !music.fading) music.nodes[music.active].volume = effVol();
-  });
-  if (prefs.infoVisible === false) titleEl.hidden = true;
-  $('[data-role="music-info"]', musicEl).addEventListener('click', () => {
-    titleEl.hidden = !titleEl.hidden;
-    prefs.infoVisible = !titleEl.hidden;
-    savePrefs();
+    if (music.playing && !music.fading) activeEl().volume = effVol();
   });
 
+  progressEl.addEventListener('pointerdown', (e) => {
+    const el = activeEl();
+    if (!music.queue.length || !Number.isFinite(el.duration) || el.duration <= 0) return;
+    const seek = (ev) => {
+      const r = progressEl.getBoundingClientRect();
+      const ratio = Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width));
+      el.currentTime = ratio * el.duration;
+      updateTime();
+    };
+    seek(e);
+    progressEl.setPointerCapture(e.pointerId);
+    const move = (ev) => seek(ev);
+    const up = () => {
+      progressEl.removeEventListener('pointermove', move);
+      progressEl.removeEventListener('pointerup', up);
+    };
+    progressEl.addEventListener('pointermove', move);
+    progressEl.addEventListener('pointerup', up);
+  });
+
+  function loadPlaylist(segments) {
+    music.queue = (segments || []).slice();
+    music.index = 0;
+    for (const el of music.nodes) {
+      el.pause();
+      el.removeAttribute('src');
+    }
+    music.playing = false;
+    music.started = false;
+    music.fading = false;
+    setGlyph();
+    setInfo();
+  }
+
   function tick() {
-    const el = music.nodes[music.active];
+    const el = activeEl();
     if (music.playing && !music.fading && Number.isFinite(el.duration)) {
+      updateTime();
       const left = el.duration - el.currentTime;
       if (left <= FADE + 0.15 && left > 0.3 && music.queue.length > 1) {
         music.index = (music.index + 1) % music.queue.length;
         crossfadeTo(music.queue[music.index]);
       }
     }
-    if (music.playing) drawSpectrum();
     requestAnimationFrame(tick);
   }
+  requestAnimationFrame(tick);
 
   /* ---------- tools visibility (fullscreen) ---------- */
   document.addEventListener('fullscreenchange', () => {
@@ -412,50 +365,50 @@
     } else if (toolsEl.parentElement !== document.body) {
       document.body.appendChild(toolsEl);
     }
-    sizeSpectrum();
   });
 
   /* ---------- viewer ---------- */
-  const state = { catalog: null, decks: [], viewer: null, slide: 0, count: 0 };
+  const state = { catalog: null, sets: [], viewer: null, slide: 0, count: 0 };
 
   function updateCounter() {
     $('#counter').textContent = (state.count ? state.slide + 1 : 0) + ' / ' + (state.count || '–');
   }
 
-  async function init() {
-    sizeSpectrum();
-    addEventListener('resize', sizeSpectrum);
-    requestAnimationFrame(tick);
+  function wantedSlug() {
+    const m = location.pathname.match(/^\/p\/([^/]+)/);
+    if (m) return decodeURIComponent(m[1]);
+    return new URLSearchParams(location.search).get('deck') || '';
+  }
 
+  async function init() {
     try {
       state.catalog = await (await fetch('/api/catalog')).json();
     } catch {
-      state.catalog = { moods: [], decks: [] };
+      state.catalog = { presentations: [] };
     }
-    music.moods = state.catalog.moods || [];
-    moodSel.innerHTML = music.moods.map((m) => `<option value="${m.id}">${m.label || m.id}</option>`).join('');
-    const wantedMood = prefs.mood && music.moods.some((m) => m.id === prefs.mood) ? prefs.mood : (music.moods[0] && music.moods[0].id);
-    if (wantedMood) {
-      moodSel.value = wantedMood;
-      loadMood(wantedMood);
+    state.sets = state.catalog.presentations || [];
+    const wanted = wantedSlug();
+    const set = state.sets.find((s) => s.slug === wanted)
+      || state.sets.find((s) => String(s.id) === wanted)
+      || state.sets[0];
+    if (!set) {
+      $('#empty').hidden = false;
+      loadPlaylist([]);
+      return;
     }
-    moodSel.addEventListener('change', () => loadMood(moodSel.value));
-
-    state.decks = state.catalog.decks || [];
-    const wanted = new URLSearchParams(location.search).get('deck');
-    const deck = wanted ? state.decks.find((d) => String(d.id) === wanted) : state.decks[0];
-    if (!deck) {
+    $('#deckTitle').textContent = set.title || 'Presentation';
+    loadPlaylist(set.segments);
+    if (!set.pptx) {
       $('#empty').hidden = false;
       return;
     }
-    $('#deckTitle').textContent = deck.title || 'Presentation';
 
     const viewer = PptxViewer.createPptxViewer($('#viewer'), {
-      source: deck.url,
+      source: set.pptx,
       editable: false,
       showToolbar: false,
       showThumbnails: false,
-      fileName: deck.title || 'presentation.pptx',
+      fileName: set.title || 'presentation.pptx',
       onLoad: (info) => {
         state.count = (info && info.slideCount) || 0;
         updateCounter();
@@ -476,7 +429,6 @@
         await viewer.enterPresentation();
       } catch (e) {
         console.warn('presentation:', e);
-        window.__presentError = String((e && e.stack) || e);
       }
     });
   }

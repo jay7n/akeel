@@ -26,33 +26,34 @@
     <main id="stage">
       <div id="viewer"></div>
       <div id="empty" hidden>
-        <p>No presentation yet.</p>
+        <p>This presentation has no deck yet.</p>
         <p><a href="/admin.html">Upload one in the admin</a></p>
       </div>
     </main>
 
     <div id="tools">
       <div class="toolbar">
-        <button data-toggle="timer">Timer</button>
-        <button data-toggle="music">Music</button>
+        <button data-toggle="timer" aria-pressed="true">Timer</button>
+        <button data-toggle="music" aria-pressed="true">Music</button>
       </div>
 
-      <div id="timer" class="tool" data-style="digits">
+      <div id="timer" class="tool timer" data-style="paper">
         <div class="tool-head" data-drag>
-          <span class="tool-title">Timer</span>
+          <span class="timer-cap">Timer</span>
           <span class="tool-actions">
             <button data-role="timer-style" title="Change style" aria-label="Change style">Aa</button>
             <button data-role="timer-close" title="Hide timer" aria-label="Hide timer">×</button>
           </span>
         </div>
         <div class="timer-body">
-          <svg class="ring" viewBox="0 0 100 100" aria-hidden="true">
-            <circle class="ring-bg" cx="50" cy="50" r="42"/>
-            <circle class="ring-fg" id="ring" cx="50" cy="50" r="42"/>
+          <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+            <circle class="ring-bg" cx="60" cy="60" r="52"/>
+            <circle class="ring-fg" id="ring" cx="60" cy="60" r="52"/>
           </svg>
           <div class="timer-time" id="timerTime">3:00</div>
+          <div class="timer-cap" id="timerCap">time left</div>
         </div>
-        <div class="timer-bar"><div class="timer-bar-fill" id="timerBar"></div></div>
+        <div class="timer-bar"><span id="timerBar"></span></div>
         <div class="timer-ctl">
           <select data-role="timer-preset" aria-label="Timer length">
             <option value="60">1 min</option>
@@ -60,33 +61,32 @@
             <option value="300">5 min</option>
             <option value="600">10 min</option>
           </select>
-          <button data-role="timer-toggle" class="primary">Start</button>
-          <button data-role="timer-reset">Reset</button>
+          <button data-role="timer-toggle" class="tbtn primary">Start</button>
+          <button data-role="timer-reset" class="tbtn">Reset</button>
         </div>
         <div class="resize" data-resize></div>
       </div>
 
-      <div id="music" class="tool">
-        <div class="tool-head" data-drag>
-          <span class="tool-title">Music</span>
-          <span class="tool-actions">
-            <button data-role="music-info" title="Show / hide track info" aria-label="Show or hide track info">i</button>
-            <button data-role="music-close" title="Hide music" aria-label="Hide music">×</button>
-          </span>
-        </div>
-        <div class="music-body">
-          <canvas id="musicSpectrum" class="music-spectrum"></canvas>
-          <div class="music-controls">
-            <button data-role="prev" title="Previous track" aria-label="Previous track">&#9198;</button>
-            <button data-role="play" class="primary" title="Play" aria-label="Play">&#9654;</button>
-            <button data-role="next" title="Next track" aria-label="Next track">&#9197;</button>
-            <select data-role="mood" aria-label="Music mood"></select>
-            <input type="range" data-role="volume" min="0" max="1" step="0.01" value="0.6" aria-label="Volume"/>
-            <button data-role="mute" title="Mute" aria-label="Mute">&#128266;</button>
+      <div id="musicbar" class="musicbar" aria-label="Music player">
+        <div class="mb-art" aria-hidden="true"><span>&#9834;</span></div>
+        <div class="mb-main">
+          <div class="mb-row">
+            <span class="mb-title" id="mbTitle">—</span>
+            <span class="mb-time" id="mbTime">0:00 / 0:00</span>
           </div>
-          <div class="music-info" data-role="music-title" hidden>—</div>
+          <div class="mb-progress" id="mbProgress" role="slider" aria-label="Seek">
+            <div class="mb-fill" id="mbFill"></div>
+          </div>
         </div>
-        <div class="resize" data-resize></div>
+        <div class="mb-ctl">
+          <button data-role="prev" title="Previous track" aria-label="Previous track">&#9198;</button>
+          <button data-role="play" class="primary" title="Play" aria-label="Play">&#9654;</button>
+          <button data-role="next" title="Next track" aria-label="Next track">&#9197;</button>
+        </div>
+        <div class="mb-vol">
+          <button data-role="mute" title="Mute" aria-label="Mute">&#128266;</button>
+          <input type="range" data-role="volume" min="0" max="1" step="0.01" value="0.6" aria-label="Volume"/>
+        </div>
       </div>
     </div>
   </div>

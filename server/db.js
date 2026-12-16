@@ -32,11 +32,27 @@ export function openDb(dataDir) {
     CREATE TABLE IF NOT EXISTS decks (
       id         INTEGER PRIMARY KEY AUTOINCREMENT,
       title      TEXT NOT NULL DEFAULT '',
-      url        TEXT NOT NULL,
+      slug       TEXT NOT NULL DEFAULT '',
+      url        TEXT NOT NULL DEFAULT '',
       bytes      INTEGER NOT NULL DEFAULT 0,
       created_at INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS deck_tracks (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      deck_id    INTEGER NOT NULL,
+      title      TEXT NOT NULL DEFAULT '',
+      url        TEXT NOT NULL,
+      seconds    REAL NOT NULL DEFAULT 0,
+      sort       INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL,
+      FOREIGN KEY (deck_id) REFERENCES decks(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_deck_tracks ON deck_tracks(deck_id, sort);
   `);
+  const deckCols = db.prepare('PRAGMA table_info(decks)').all();
+  if (!deckCols.some((c) => c.name === 'slug')) {
+    db.exec("ALTER TABLE decks ADD COLUMN slug TEXT NOT NULL DEFAULT ''");
+  }
   return db;
 }
 

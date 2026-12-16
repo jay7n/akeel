@@ -26,15 +26,14 @@
       <div id="status" class="status"></div>
       <section class="card" id="decks">
         <div class="add-title">Presentations</div>
-        <div class="row">
-          <label class="file-btn">Upload PPT (.pptx)
-            <input id="deckFile" type="file" accept=".pptx,.ppt"/>
-          </label>
-          <button id="uploadDeck" class="ghost" type="button">Upload</button>
-          <span id="deckHint" class="hint"></span>
-        </div>
+        <form id="addDeck" class="row">
+          <input id="newDeckTitle" placeholder="Set name (e.g. Session 7 — Editorial)" required/>
+          <input id="newDeckSlug" placeholder="path (optional, e.g. session-7)"/>
+          <button type="submit">Add presentation</button>
+        </form>
         <div id="deckList"></div>
       </section>
+      <div class="add-title" style="margin-top:36px">Music scenes <span style="letter-spacing:0;text-transform:none;opacity:.7">(used by the plain music page at /)</span></div>
       <section id="scenes"></section>
       <form id="addScene" class="card add">
         <div class="add-title">Add a scene</div>

@@ -36,6 +36,7 @@ const db = openDb(DATA_DIR);
 if (process.env.SEED_FROM_CATALOG !== '0') {
   seedFromCatalog(db, path.join(ROOT, 'public', 'catalog.json'));
 }
+ensureDeckSlugs();
 const storage = createStorage({ ...process.env, DATA_DIR });
 
 const app = express();
@@ -84,6 +85,51 @@ function setCookie(res) {
 }
 
 /* ---------------- catalog ---------------- */
+function slugifyTitle(input) {
+  return String(input || '')
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60);
+}
+
+function uniqueDeckSlug(base, excludeId = null) {
+  const root = slugifyTitle(base) || 'presentation';
+  let slug = root;
+  let n = 2;
+  const clash = (v) => !!db.prepare('SELECT 1 FROM decks WHERE slug = ? AND id != ?').get(v, excludeId ?? -1);
+  while (clash(slug)) slug = `${root}-${n++}`;
+  return slug;
+}
+
+function ensureDeckSlugs() {
+  const rows = db.prepare('SELECT id, title, slug FROM decks').all();
+  for (const r of rows) {
+    if (r.slug) continue;
+    db.prepare('UPDATE decks SET slug = ? WHERE id = ?').run(uniqueDeckSlug(r.title || `presentation-${r.id}`, r.id), r.id);
+  }
+}
+
+function presentationsPublic() {
+  const decks = db.prepare('SELECT id, title, slug, url FROM decks ORDER BY created_at DESC').all();
+  const tracks = db.prepare('SELECT * FROM deck_tracks ORDER BY sort, created_at').all();
+  const by = new Map();
+  for (const t of tracks) {
+    if (!by.has(t.deck_id)) by.set(t.deck_id, []);
+    by.get(t.deck_id).push({ file: t.url, title: t.title, seconds: t.seconds });
+  }
+  return decks.map((d) => ({
+    id: d.id,
+    slug: d.slug,
+    title: d.title || 'Presentation',
+    path: `/p/${d.slug}`,
+    pptx: d.url || null,
+    segments: by.get(d.id) || [],
+  }));
+}
+
 function publicCatalog() {
   const scenes = db.prepare('SELECT * FROM scenes ORDER BY sort, created_at').all();
   const tracks = db.prepare('SELECT * FROM tracks ORDER BY sort, created_at').all();
@@ -103,7 +149,7 @@ function publicCatalog() {
       image: s.image || null,
       segments: byScene.get(s.id) || [],
     })),
-    decks: db.prepare('SELECT id, title, url FROM decks ORDER BY created_at DESC').all(),
+    presentations: presentationsPublic(),
   };
 }
 
@@ -151,42 +197,136 @@ app.get('/api/auth/me', (req, res) => res.json({ admin: isAdmin(req) }));
 /* ---------------- admin api ---------------- */
 app.get('/api/admin/catalog', requireAdmin, (req, res) => res.json(adminCatalog()));
 
-/* ---------------- decks (presentations) ---------------- */
+/* ---------------- presentations (deck + playlist) ---------------- */
 const PPT_EXT = /\.(pptx|ppt)$/i;
 
+function adminDeck(id) {
+  const d = db.prepare('SELECT * FROM decks WHERE id = ?').get(id);
+  if (!d) return null;
+  const tracks = db
+    .prepare('SELECT id, title, url, seconds, sort FROM deck_tracks WHERE deck_id = ? ORDER BY sort, created_at')
+    .all(d.id);
+  return { ...d, tracks };
+}
+
 app.get('/api/admin/decks', requireAdmin, (req, res) => {
-  res.json(db.prepare('SELECT * FROM decks ORDER BY created_at DESC').all());
+  const decks = db.prepare('SELECT * FROM decks ORDER BY created_at DESC').all();
+  res.json(decks.map((d) => adminDeck(d.id)));
 });
 
-app.post('/api/admin/decks', requireAdmin, upload.single('file'), async (req, res, next) => {
-  try {
-    if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
-    if (!PPT_EXT.test(req.file.originalname)) return res.status(400).json({ error: 'Only .pptx or .ppt files' });
-    const key = makeKey('deck', 'decks', req.file.originalname);
-    const url = await storage.put(key, req.file.buffer, mimeFor(req.file.originalname));
-    const title = String(req.body.title || req.file.originalname.replace(PPT_EXT, '')).slice(0, 200);
-    const info = db
-      .prepare('INSERT INTO decks (title, url, bytes, created_at) VALUES (?, ?, ?, ?)')
-      .run(title, url, req.file.size, Date.now());
-    res.json({ id: Number(info.lastInsertRowid), title, url });
-  } catch (e) {
-    next(e);
-  }
+app.post('/api/admin/decks', requireAdmin, (req, res) => {
+  const title = String(req.body?.title || 'Untitled presentation').slice(0, 200);
+  const slug = uniqueDeckSlug(req.body?.slug || title);
+  const info = db
+    .prepare('INSERT INTO decks (title, slug, url, bytes, created_at) VALUES (?, ?, ?, ?, ?)')
+    .run(title, slug, '', 0, Date.now());
+  res.json(adminDeck(info.lastInsertRowid));
 });
 
 app.patch('/api/admin/decks/:id', requireAdmin, (req, res) => {
   const d = db.prepare('SELECT * FROM decks WHERE id = ?').get(req.params.id);
   if (!d) return res.status(404).json({ error: 'Not found' });
-  const title = String(req.body.title ?? d.title).slice(0, 200);
-  db.prepare('UPDATE decks SET title = ? WHERE id = ?').run(title, d.id);
+  const title = String(req.body?.title ?? d.title).slice(0, 200);
+  let slug = d.slug;
+  if (req.body?.slug !== undefined) {
+    const wanted = slugifyTitle(req.body.slug);
+    if (wanted) slug = uniqueDeckSlug(wanted, d.id);
+  }
+  db.prepare('UPDATE decks SET title = ?, slug = ? WHERE id = ?').run(title, slug, d.id);
+  res.json({ ok: true, slug });
+});
+
+app.post('/api/admin/decks/:id/pptx', requireAdmin, upload.single('file'), async (req, res, next) => {
+  try {
+    const d = db.prepare('SELECT * FROM decks WHERE id = ?').get(req.params.id);
+    if (!d) return res.status(404).json({ error: 'Not found' });
+    if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+    if (!PPT_EXT.test(req.file.originalname)) return res.status(400).json({ error: 'Only .pptx or .ppt files' });
+    const key = makeKey('deck', `set-${d.slug || d.id}`, req.file.originalname);
+    const url = await storage.put(key, req.file.buffer, mimeFor(req.file.originalname));
+    if (d.url) {
+      try { await storage.remove(d.url); } catch {}
+    }
+    db.prepare('UPDATE decks SET url = ?, bytes = ? WHERE id = ?').run(url, req.file.size, d.id);
+    res.json({ ok: true, url });
+  } catch (e) {
+    next(e);
+  }
+});
+
+app.delete('/api/admin/decks/:id/pptx', requireAdmin, async (req, res) => {
+  const d = db.prepare('SELECT * FROM decks WHERE id = ?').get(req.params.id);
+  if (!d) return res.status(404).json({ error: 'Not found' });
+  if (d.url) {
+    try { await storage.remove(d.url); } catch {}
+  }
+  db.prepare("UPDATE decks SET url = '', bytes = 0 WHERE id = ?").run(d.id);
+  res.json({ ok: true });
+});
+
+app.post('/api/admin/decks/:id/tracks', requireAdmin, upload.array('files', 100), async (req, res, next) => {
+  try {
+    const d = db.prepare('SELECT * FROM decks WHERE id = ?').get(req.params.id);
+    if (!d) return res.status(404).json({ error: 'Not found' });
+    const files = req.files || [];
+    if (!files.length) return res.status(400).json({ error: 'files required' });
+    let titles = [];
+    try { titles = JSON.parse(String(req.body?.titles || '[]')); } catch {}
+    let durations = [];
+    try { durations = JSON.parse(String(req.body?.durations || '[]')); } catch {}
+    let sort = (db.prepare('SELECT MAX(sort) AS m FROM deck_tracks WHERE deck_id = ?').get(d.id).m ?? -1) + 1;
+    const added = [];
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
+      const key = makeKey('audio', `set-${d.slug || d.id}`, f.originalname);
+      const url = await storage.put(key, f.buffer, mimeFor(f.originalname));
+      const title = String(titles[i] || path.parse(f.originalname).name);
+      const seconds = Number(durations[i] || 0) || 0;
+      const info = db
+        .prepare('INSERT INTO deck_tracks (deck_id, title, url, seconds, sort, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .run(d.id, title, url, seconds, sort++, Date.now());
+      added.push({ id: Number(info.lastInsertRowid), title, url, seconds });
+    }
+    res.json({ ok: true, added });
+  } catch (e) {
+    next(e);
+  }
+});
+
+app.patch('/api/admin/deck-tracks/:id', requireAdmin, (req, res) => {
+  const t = db.prepare('SELECT * FROM deck_tracks WHERE id = ?').get(req.params.id);
+  if (!t) return res.status(404).json({ error: 'no such track' });
+  const title = req.body?.title !== undefined ? String(req.body.title) : t.title;
+  db.prepare('UPDATE deck_tracks SET title = ? WHERE id = ?').run(title, t.id);
+  res.json({ ok: true });
+});
+
+app.delete('/api/admin/deck-tracks/:id', requireAdmin, async (req, res) => {
+  const t = db.prepare('SELECT * FROM deck_tracks WHERE id = ?').get(req.params.id);
+  if (!t) return res.status(404).json({ error: 'no such track' });
+  try { await storage.remove(t.url); } catch {}
+  db.prepare('DELETE FROM deck_tracks WHERE id = ?').run(t.id);
+  res.json({ ok: true });
+});
+
+app.post('/api/admin/decks/:id/tracks/order', requireAdmin, (req, res) => {
+  const ids = Array.isArray(req.body?.ids) ? req.body.ids : [];
+  const tx = db.transaction(() => {
+    ids.forEach((id, i) => db.prepare('UPDATE deck_tracks SET sort = ? WHERE id = ? AND deck_id = ?').run(i, id, req.params.id));
+  });
+  tx();
   res.json({ ok: true });
 });
 
 app.delete('/api/admin/decks/:id', requireAdmin, async (req, res) => {
   const d = db.prepare('SELECT * FROM decks WHERE id = ?').get(req.params.id);
   if (!d) return res.status(404).json({ error: 'Not found' });
+  const tracks = db.prepare('SELECT url FROM deck_tracks WHERE deck_id = ?').all(d.id);
   db.prepare('DELETE FROM decks WHERE id = ?').run(d.id);
-  try { await storage.remove(d.url); } catch {}
+  try { if (d.url) await storage.remove(d.url); } catch {}
+  for (const t of tracks) {
+    try { await storage.remove(t.url); } catch {}
+  }
   res.json({ ok: true });
 });
 
@@ -308,6 +448,10 @@ app.post('/api/admin/scenes/:id/tracks/order', requireAdmin, (req, res) => {
 if (storage.kind === 'local') {
   app.use('/media', express.static(storage.mediaDir, { fallthrough: false }));
 }
+app.get(['/p/:slug', '/p/:slug/'], (req, res) => {
+  res.sendFile(path.join(ROOT, 'public', 'present.html'));
+});
+
 app.use(express.static(path.join(ROOT, 'public'), {
   extensions: ['html'],
   setHeaders(res, filePath) {

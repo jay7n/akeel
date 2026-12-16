@@ -30,13 +30,15 @@ ADMIN_PASSWORD=你的密码 npm start
 
 ## 演示模式
 
-`/present.html` 会用浏览器里的 [pptx-viewer](https://github.com/ChristopherVR/ooxml) 直接解析 `.pptx`：
+一个 **presentation set（演示集）= 一份 PPT + 一个歌单 + 一个 URL**。
 
-- PPT 由后台 `Presentations` 上传（`.pptx` / `.ppt`），存 OSS；
-- 顶栏：上一页 / 下一页 / 页数 / `Present`（全屏放映）；
-- 工具层：**Timer**（3 种样式：大数字、圆环、进度条，可选 1/3/5/10 分钟，开始/暂停/继续/重置）和 **Music**（播放、暂停、上一首、下一首、音量、静音、歌名显示/隐藏、情绪切换），都能拖、右下角拖大、关掉后从底部工具条再打开；
-- 工具的位置、大小、显隐存在 `localStorage`（`akeel.present.v1`），下次打开还在；
-- `Present` 进入放映后工具层会跟着进全屏，按 `Esc` 退出。
+- 后台 `Presentations` 里填名字（和可选的 path）→ 新建一个集；它会得到一个地址 `https://<site>/p/<slug>`（列表里有 `copy url`）；
+- 每个集里上传 / 替换 `.pptx`，再 `Add tracks` 加歌，就是它的 **playlist**（按列表顺序播放，首尾相接、3.5 秒交叉淡化）；
+- 前台打开 `/p/<slug>`：浏览器直接解析 `.pptx`（[pptx-viewer](https://github.com/ChristopherVR/ooxml)）并放映，底部是一条半透明的**音乐条**（播放/暂停、上一首/下一首、可点的进度条、音量、静音、曲目名），左上角是可拖拽的**计时器**（三种样式：`paper` 纸面、`glass` 深色玻璃、`ring` 圆环，顶栏 `Aa` 切换，支持 1/3/5/10 分钟、开始/暂停/继续/重置、拖拽、缩放）；
+- 工具的位置/大小/显隐存在 `localStorage`（`akeel.present.v2`）；底部工具条可以单独开关计时器和音乐条；
+- `Present` 进入放映模式；全屏时工具层会跟着移进全屏容器，`Esc` 退出。
+
+首页 `/` 原来的「情绪歌单」音乐页仍然保留，后台下面的 `Music scenes` 就是它用的场景卡。
 
 前端用的是预打包的 `public/vendor/pptx-viewer.js`（约 13MB，gzip 后 4.5MB），升级组件后重新打包：
 

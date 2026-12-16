@@ -150,3 +150,28 @@ main{max-width:980px;margin:0 auto;padding:28px 32px 80px}
 .deck-row .kill:hover{color:var(--accent)}
 .deck-empty{font-size:13px;color:var(--ink-soft);padding:12px 0}
 .hint{font-size:12px;color:var(--ink-soft)}
+
+.deck{
+  border:1px solid var(--line);border-radius:14px;padding:16px 16px 6px;margin-top:18px;
+  background:rgba(255,255,255,.4);
+}
+.deck-head{display:flex;align-items:center;gap:10px}
+.deck-head .deck-title{flex:1;min-width:140px;border:0;background:transparent;font-size:15px;padding:6px 0}
+.deck-head .deck-title:focus{outline:none;border-bottom:1px solid var(--ink)}
+.deck-head .kill{font-size:12px;color:var(--ink-soft);background:none;border:0;padding:4px 6px}
+.deck-head .kill:hover{color:var(--accent)}
+.deck-url-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px}
+.deck-slug{
+  width:170px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:12px;
+}
+.deck-url-row a{font-size:12px;color:var(--ink-soft);word-break:break-all}
+.deck-url-row .copy{font-size:11px;color:var(--ink-soft);background:none;border:0;padding:4px 6px;text-decoration:underline}
+.deck-url-row .copy:hover{color:var(--ink)}
+.deck-pptx{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pptx-name{font-size:12px;color:var(--ink-soft)}
+.deck .tracks{margin-top:2px}
+.deck .tracks + .file-btn{margin:12px 0 14px}
+#addDeck{margin-bottom:6px}
+#addDeck input#newDeckTitle{flex:2;min-width:200px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff}
+#addDeck input#newDeckSlug{min-width:140px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff}
+#addDeck button{padding:10px 20px;border-radius:10px;border:1px solid var(--ink);background:var(--ink);color:#F7F0E4}
