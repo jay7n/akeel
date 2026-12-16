@@ -1,9 +1,12 @@
-# akeel · classroom music
+# akeel · classroom music + presentation
 
-给 Akeel 的课堂背景音乐站：**播放器 + 一个后台**。
+给 Akeel 的课堂站：**背景音乐 + PPT 演示 + 一个后台**。
+
+- 演示（`/present.html`）：浏览器里直接放 `.pptx`（翻页、全屏、动画、备注），上面浮着**计时器**和**音乐**两个可拖可缩放的工具。
+- 音乐（`/`）：按情绪选，片段池洗牌、3.5 秒交叉淡化，背景循环视频。
 
 - 台前：一个情绪选一个，音乐片段池洗牌、3.5 秒交叉淡化，背景是一段首尾相接的循环视频。
-- 台后：`/admin.html` 自己加场景、换循环视频、任意多首曲子；文件上传到 Sealos OSS。
+- 台后：`/admin.html` 自己加场景、换循环视频、任意多首曲子，还可以上传 `.pptx`；文件上传到 Sealos OSS。
 - 元数据在 SQLite；页面、接口、上传都在同一个 Node 服务里。
 
 ## 本地跑
@@ -22,32 +25,47 @@ ADMIN_PASSWORD=你的密码 npm start
 - 新增 / 改名 / 删除场景（`id` 是 URL 里用的短名，比如 `warmup`）
 - 给每个场景上传、替换、移除一段循环视频
 - 给每个场景加任意多首曲子，改标题，删掉
+- 上传 / 改名 / 删除 `.pptx` 演示文稿
 - 改完播放器里立刻生效（页面拉 `/api/catalog`）
+
+## 演示模式
+
+`/present.html` 会用浏览器里的 [pptx-viewer](https://github.com/ChristopherVR/ooxml) 直接解析 `.pptx`：
+
+- PPT 由后台 `Presentations` 上传（`.pptx` / `.ppt`），存 OSS；
+- 顶栏：上一页 / 下一页 / 页数 / `Present`（全屏放映）；
+- 工具层：**Timer**（3 种样式：大数字、圆环、进度条，可选 1/3/5/10 分钟，开始/暂停/继续/重置）和 **Music**（播放、暂停、上一首、下一首、音量、静音、歌名显示/隐藏、情绪切换），都能拖、右下角拖大、关掉后从底部工具条再打开；
+- 工具的位置、大小、显隐存在 `localStorage`（`akeel.present.v1`），下次打开还在；
+- `Present` 进入放映后工具层会跟着进全屏，按 `Esc` 退出。
+
+前端用的是预打包的 `public/vendor/pptx-viewer.js`（约 13MB，gzip 后 4.5MB），升级组件后重新打包：
+
+```bash
+npm run vendor
+```
 
 ## 存储
 
 | 东西 | 放哪 |
 |---|---|
 | 场景、曲目、视频地址 | `DATA_DIR/akeel.db`（SQLite） |
-| 音频 / 视频文件 | Sealos OSS，键前缀 `akeel/` |
+| 音频 / 视频 / PPT 文件 | Sealos OSS，键 `{dev,prod}/{audio,video,deck}/...` |
 
 环境变量（和 wksp2 / studio 同一账号）：
 
 ```bash
 SEALOS_OSS_ENDPOINT=https://objectstorageapi.hzh.sealos.run
-SEALOS_OSS_INTERNAL_ENDPOINT=http://object-storage.objectstorage-system.svc.cluster.local
 SEALOS_OSS_ACCESS_KEY=4lq7e2z5
 SEALOS_OSS_SECRET_KEY=...
-SEALOS_OSS_BUCKET=4lq7e2z5-ai-pao-tuan-official-module-studio
-SEALOS_OSS_PUBLIC_URL=https://objectstorageapi.hzh.sealos.run/4lq7e2z5-ai-pao-tuan-official-module-studio
+SEALOS_OSS_BUCKET=4lq7e2z5-chore
+SEALOS_OSS_PUBLIC_URL=https://static-host-4lq7e2z5-chore.sealoshzh.site
 ```
 
 要点：
 
-- `PUBLIC_URL` **必须带桶名**（`.../<bucket>`），只写到端点会 400 —— 实测确认；
-- 生产容器里（`NODE_ENV=production`）上传走 `SEALOS_OSS_INTERNAL_ENDPOINT`，公网地址仍用 `PUBLIC_URL`；
-- 对象键是 `akeel/audio/<scene>/...` 和 `akeel/video/<scene>/...`，和 studio 自己的东西隔开；
-- 这组 key 不能 `MakeBucket`（AccessDenied），所以暂时借用了 studio 的桶。要独立桶，在 Sealos 对象存储控制台建一个，然后改 `BUCKET` 和 `PUBLIC_URL` 两行。
+- `PUBLIC_URL` 填桶控制台里的 `Current Domain`（如 `https://static-host-...sealoshzh.site`）；
+- 对象键按环境分 `dev/`、`prod/`，类型分 `audio`、`video`、`deck`；
+- 这组 key 不能 `MakeBucket`（AccessDenied），桶要先在 Sealos 对象存储控制台建好。
 
 **为什么要 SQLite 了**：之前播放器只读，一份 JSON 就够；现在后台要写，才需要一个事务性的库。一个文件、一个卷，不引数据库服务。
 

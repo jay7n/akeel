@@ -3,15 +3,21 @@
   "private": true,
   "version": "1.0.0",
   "type": "module",
-  "description": "Classroom music player with a small admin for scenes, loops and tracks.",
+  "description": "Classroom music + presentation console: PPT stage, floating timer and music tools, small admin.",
   "scripts": {
     "start": "node server/index.js",
-    "dev": "node --watch server/index.js"
+    "dev": "node --watch server/index.js",
+    "vendor": "esbuild node_modules/pptx-vanilla-viewer/dist/index.js --bundle --format=iife --global-name=PptxViewer --minify --platform=browser --outfile=public/vendor/pptx-viewer.js --loader:.css=css && cp node_modules/pptx-vanilla-viewer/dist/styles.css public/vendor/pptx-viewer.css"
   },
   "dependencies": {
     "better-sqlite3": "^11.3.0",
+    "compression": "^1.8.2",
     "express": "^4.19.2",
     "minio": "^8.0.5",
-    "multer": "^1.4.5-lts.1"
+    "multer": "^1.4.5-lts.1",
+    "pptx-vanilla-viewer": "^3.80.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
   }
 }

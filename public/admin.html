@@ -24,6 +24,17 @@
     </header>
     <main>
       <div id="status" class="status"></div>
+      <section class="card" id="decks">
+        <div class="add-title">Presentations</div>
+        <div class="row">
+          <label class="file-btn">Upload PPT (.pptx)
+            <input id="deckFile" type="file" accept=".pptx,.ppt"/>
+          </label>
+          <button id="uploadDeck" class="ghost" type="button">Upload</button>
+          <span id="deckHint" class="hint"></span>
+        </div>
+        <div id="deckList"></div>
+      </section>
       <section id="scenes"></section>
       <form id="addScene" class="card add">
         <div class="add-title">Add a scene</div>

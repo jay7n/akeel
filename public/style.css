@@ -193,3 +193,10 @@ body{
   }
   .foot{bottom:calc(max(5vh,26px) + 54px);}
 }
+
+.present-link{
+  position:fixed;top:26px;right:30px;z-index:30;
+  font-size:11px;letter-spacing:.24em;text-transform:uppercase;
+  color:rgba(42,33,24,.55);text-decoration:none;
+}
+.present-link:hover{color:#2A2118}

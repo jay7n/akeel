@@ -29,6 +29,13 @@ export function openDb(dataDir) {
       FOREIGN KEY (scene_id) REFERENCES scenes(id) ON DELETE CASCADE
     );
     CREATE INDEX IF NOT EXISTS idx_tracks_scene ON tracks(scene_id, sort);
+    CREATE TABLE IF NOT EXISTS decks (
+      id         INTEGER PRIMARY KEY AUTOINCREMENT,
+      title      TEXT NOT NULL DEFAULT '',
+      url        TEXT NOT NULL,
+      bytes      INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL
+    );
   `);
   return db;
 }

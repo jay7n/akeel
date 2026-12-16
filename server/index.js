@@ -1,5 +1,6 @@
 import express from 'express';
 import multer from 'multer';
+import compression from 'compression';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -39,6 +40,7 @@ const storage = createStorage({ ...process.env, DATA_DIR });
 
 const app = express();
 app.disable('x-powered-by');
+app.use(compression());
 app.use(express.json({ limit: '2mb' }));
 app.use(express.urlencoded({ extended: false }));
 
@@ -101,6 +103,7 @@ function publicCatalog() {
       image: s.image || null,
       segments: byScene.get(s.id) || [],
     })),
+    decks: db.prepare('SELECT id, title, url FROM decks ORDER BY created_at DESC').all(),
   };
 }
 
@@ -147,6 +150,45 @@ app.get('/api/auth/me', (req, res) => res.json({ admin: isAdmin(req) }));
 
 /* ---------------- admin api ---------------- */
 app.get('/api/admin/catalog', requireAdmin, (req, res) => res.json(adminCatalog()));
+
+/* ---------------- decks (presentations) ---------------- */
+const PPT_EXT = /\.(pptx|ppt)$/i;
+
+app.get('/api/admin/decks', requireAdmin, (req, res) => {
+  res.json(db.prepare('SELECT * FROM decks ORDER BY created_at DESC').all());
+});
+
+app.post('/api/admin/decks', requireAdmin, upload.single('file'), async (req, res, next) => {
+  try {
+    if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
+    if (!PPT_EXT.test(req.file.originalname)) return res.status(400).json({ error: 'Only .pptx or .ppt files' });
+    const key = makeKey('deck', 'decks', req.file.originalname);
+    const url = await storage.put(key, req.file.buffer, mimeFor(req.file.originalname));
+    const title = String(req.body.title || req.file.originalname.replace(PPT_EXT, '')).slice(0, 200);
+    const info = db
+      .prepare('INSERT INTO decks (title, url, bytes, created_at) VALUES (?, ?, ?, ?)')
+      .run(title, url, req.file.size, Date.now());
+    res.json({ id: Number(info.lastInsertRowid), title, url });
+  } catch (e) {
+    next(e);
+  }
+});
+
+app.patch('/api/admin/decks/:id', requireAdmin, (req, res) => {
+  const d = db.prepare('SELECT * FROM decks WHERE id = ?').get(req.params.id);
+  if (!d) return res.status(404).json({ error: 'Not found' });
+  const title = String(req.body.title ?? d.title).slice(0, 200);
+  db.prepare('UPDATE decks SET title = ? WHERE id = ?').run(title, d.id);
+  res.json({ ok: true });
+});
+
+app.delete('/api/admin/decks/:id', requireAdmin, async (req, res) => {
+  const d = db.prepare('SELECT * FROM decks WHERE id = ?').get(req.params.id);
+  if (!d) return res.status(404).json({ error: 'Not found' });
+  db.prepare('DELETE FROM decks WHERE id = ?').run(d.id);
+  try { await storage.remove(d.url); } catch {}
+  res.json({ ok: true });
+});
 
 app.post('/api/admin/scenes', requireAdmin, (req, res) => {
   const label = String(req.body?.label || '').trim();
@@ -266,7 +308,14 @@ app.post('/api/admin/scenes/:id/tracks/order', requireAdmin, (req, res) => {
 if (storage.kind === 'local') {
   app.use('/media', express.static(storage.mediaDir, { fallthrough: false }));
 }
-app.use(express.static(path.join(ROOT, 'public'), { extensions: ['html'] }));
+app.use(express.static(path.join(ROOT, 'public'), {
+  extensions: ['html'],
+  setHeaders(res, filePath) {
+    if (filePath.includes(`${path.sep}vendor${path.sep}`)) {
+      res.setHeader('Cache-Control', 'public, max-age=604800');
+    }
+  },
+}));
 
 app.use((err, req, res, next) => {
   console.error(err);

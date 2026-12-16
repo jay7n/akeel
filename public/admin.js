@@ -9,6 +9,7 @@
   const appEl = $('#app');
   const statusEl = $('#status');
   let catalog = [];
+  let decks = [];
 
   function setStatus(msg, ms = 2500) {
     statusEl.textContent = msg || '';
@@ -70,8 +71,73 @@
 
   /* ---------- render ---------- */
   async function load() {
-    catalog = await api('/api/admin/catalog');
+    const [cat, dk] = await Promise.all([
+      api('/api/admin/catalog'),
+      api('/api/admin/decks'),
+    ]);
+    catalog = cat;
+    decks = dk;
     render();
+    renderDecks();
+  }
+
+  function renderDecks() {
+    const root = $('#deckList');
+    if (!root) return;
+    root.innerHTML = decks.length
+      ? decks.map((d) => `
+        <div class="deck-row" data-deck="${d.id}">
+          <input class="deck-title" value="${esc(d.title)}" data-role="deck-title" aria-label="Presentation title"/>
+          <a href="/present.html?deck=${d.id}" target="_blank" rel="noopener">Open</a>
+          <button class="kill" data-role="delete-deck" title="Remove presentation">remove</button>
+        </div>`).join('')
+      : '<div class="deck-empty">No presentations yet — upload a .pptx above.</div>';
+
+    root.querySelectorAll('.deck-row').forEach((row) => {
+      const id = row.dataset.deck;
+      const input = row.querySelector('[data-role="deck-title"]');
+      input.addEventListener('change', async () => {
+        try {
+          await api(`/api/admin/decks/${id}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ title: input.value }),
+          });
+          setStatus('Saved');
+        } catch (err) {
+          setStatus('Save failed: ' + err.message, 6000);
+        }
+      });
+      row.querySelector('[data-role="delete-deck"]').addEventListener('click', async () => {
+        try {
+          await api(`/api/admin/decks/${id}`, { method: 'DELETE' });
+          setStatus('Presentation removed');
+          await load();
+        } catch (err) {
+          setStatus('Remove failed: ' + err.message, 6000);
+        }
+      });
+    });
+  }
+
+  const deckFile = $('#deckFile');
+  const uploadDeck = $('#uploadDeck');
+  if (uploadDeck) {
+    uploadDeck.addEventListener('click', async () => {
+      const file = deckFile.files[0];
+      if (!file) return setStatus('Choose a .pptx file first');
+      const fd = new FormData();
+      fd.append('file', file);
+      setStatus('Uploading ' + file.name + ' — this can take a moment', 60000);
+      try {
+        await api('/api/admin/decks', { method: 'POST', body: fd });
+        deckFile.value = '';
+        setStatus('Presentation uploaded');
+        await load();
+      } catch (err) {
+        setStatus('Upload failed: ' + err.message, 8000);
+      }
+    });
   }
 
   function render() {
