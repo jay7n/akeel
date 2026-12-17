@@ -82,5 +82,5 @@ export function makeKey(kind, sceneId, originalName, env = process.env) {
   const stamp = Date.now();
   const rand = crypto.randomBytes(4).toString('hex');
   const envPrefix = env.NODE_ENV === 'production' ? 'prod' : 'dev';
-  return `${envPrefix}/${kind}/${safeScene}/${stamp}-${rand}${ext}`;
+  return `akeel/${envPrefix}/${kind}/${safeScene}/${stamp}-${rand}${ext}`;
 }

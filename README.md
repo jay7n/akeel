@@ -66,7 +66,7 @@ SEALOS_OSS_PUBLIC_URL=https://static-host-4lq7e2z5-chore.sealoshzh.site
 要点：
 
 - `PUBLIC_URL` 填桶控制台里的 `Current Domain`（如 `https://static-host-...sealoshzh.site`）；
-- 对象键按环境分 `dev/`、`prod/`，类型分 `audio`、`video`、`deck`；
+- 对象键统一放在 `akeel/` 下：`akeel/{dev,prod}/{audio,video,deck}/...`；chore 桶是共用的，不要往根上放；
 - 这组 key 不能 `MakeBucket`（AccessDenied），桶要先在 Sealos 对象存储控制台建好。
 
 **为什么要 SQLite 了**：之前播放器只读，一份 JSON 就够；现在后台要写，才需要一个事务性的库。一个文件、一个卷，不引数据库服务。
