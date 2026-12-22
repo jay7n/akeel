@@ -7,6 +7,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDb, seedFromCatalog } from './db.js';
 import { createStorage, makeKey, mimeFor } from './storage.js';
+import { bakeTextAlpha } from './pptx.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
@@ -242,13 +243,15 @@ app.post('/api/admin/decks/:id/pptx', requireAdmin, upload.single('file'), async
     if (!d) return res.status(404).json({ error: 'Not found' });
     if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
     if (!PPT_EXT.test(req.file.originalname)) return res.status(400).json({ error: 'Only .pptx or .ppt files' });
+    const baked = await bakeTextAlpha(req.file.buffer);
+    const buffer = baked.buffer;
     const key = makeKey('deck', `set-${d.slug || d.id}`, req.file.originalname);
-    const url = await storage.put(key, req.file.buffer, mimeFor(req.file.originalname));
+    const url = await storage.put(key, buffer, mimeFor(req.file.originalname));
     if (d.url) {
       try { await storage.remove(d.url); } catch {}
     }
-    db.prepare('UPDATE decks SET url = ?, bytes = ? WHERE id = ?').run(url, req.file.size, d.id);
-    res.json({ ok: true, url });
+    db.prepare('UPDATE decks SET url = ?, bytes = ? WHERE id = ?').run(url, buffer.length, d.id);
+    res.json({ ok: true, url, textAlphaBaked: baked.changed });
   } catch (e) {
     next(e);
   }

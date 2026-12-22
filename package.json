@@ -13,9 +13,10 @@
     "better-sqlite3": "^11.3.0",
     "compression": "^1.8.2",
     "express": "^4.19.2",
+    "jszip": "^3.10.2",
     "minio": "^8.0.5",
     "multer": "^1.4.5-lts.1",
-    "pptx-vanilla-viewer": "^3.80.0"
+    "pptx-vanilla-viewer": "^4.18.2"
   },
   "devDependencies": {
     "esbuild": "^0.28.2"

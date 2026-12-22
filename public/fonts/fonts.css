@@ -1,0 +1,27 @@
+/* Self-hosted fonts matching the typefaces in Akeel's deck.
+   Subsetted to the characters used in Hongqiaozhen Session 7 (2026-12). */
+@font-face{
+  font-family:"Noto Sans SC";
+  src:url("/fonts/noto-sans-sc.woff2") format("woff2");
+  font-weight:100 900;font-style:normal;font-display:swap;
+}
+@font-face{
+  font-family:"Noto Sans CJK SC";
+  src:url("/fonts/noto-sans-sc.woff2") format("woff2");
+  font-weight:100 900;font-style:normal;font-display:swap;
+}
+@font-face{
+  font-family:"Inter";
+  src:url("/fonts/inter.woff2") format("woff2");
+  font-weight:100 900;font-style:normal;font-display:swap;
+}
+@font-face{
+  font-family:"Inter Bold";
+  src:url("/fonts/inter.woff2") format("woff2");
+  font-weight:700;font-style:normal;font-display:swap;
+}
+@font-face{
+  font-family:"Canva Sans Bold";
+  src:url("/fonts/inter.woff2") format("woff2");
+  font-weight:700;font-style:normal;font-display:swap;
+}
